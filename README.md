@@ -5,6 +5,52 @@ A research workspace for the **Proxmark3** RFID platform (and its derivatives) a
 **git subtree** so it stays fully buildable locally and can be refreshed from
 upstream on demand.
 
+## Quickstart with agents
+
+```sh
+claude "Set up https://github.com/hletrd/proxmark3 by following its docs/agent-quickstart.md"
+```
+
+Codex and other coding agents take the same text.
+
+## Slowstart for humans
+
+These steps are for a Mac with Apple Silicon, [Homebrew](https://brew.sh) and a Proxmark3 Easy or another generic clone.
+
+```sh
+brew install readline coreutils pkgconf openssl@3 gd libusb
+brew install --cask gcc-arm-embedded    # ARM compiler with newlib, asks for your password
+git clone https://github.com/hletrd/proxmark3.git
+cd proxmark3
+scripts/build.sh                        # builds client and firmware, needs no device
+```
+
+Homebrew's own `arm-none-eabi-gcc` does not work: it comes without newlib, and the firmware build stops with `fatal error: stdint.h`.
+
+With the Proxmark3 connected:
+
+```sh
+scripts/flash.sh                        # writes bootrom and firmware to the device
+cd upstream/proxmark3 && ./pm3          # starts the client, finds the port itself
+```
+
+Good first commands in the client are `hw version`, `hw status`, `hw tune` (antenna check), `hf search` and `lf search`.
+
+The script builds for `PLATFORM=PM3GENERIC`. For an RDV4 run `PLATFORM=PM3RDV4 scripts/build.sh`; `PM3ICOPYX` and `PM3ULTIMATE` also exist. It leaves out the Qt plot window (`SKIPQT=1`).
+
+If the flasher finds no device, unplug it, hold its button, plug it in and release the button. Two LEDs stay lit. If the flasher reports a mismatch, client and firmware come from different source versions: build both again before you think about `--force`.
+
+## Dump and clone MIFARE Classic
+
+```sh
+scripts/mfc-dump.sh mycard                       # recover keys + dump -> dumps/mycard.dump
+scripts/mfc-clone.sh ~/hf-mf-<UID>-dump.bin      # write to a magic card + verify
+scripts/mfc-verify.sh ~/hf-mf-<UID>-dump.bin     # compare a card to a reference dump
+scripts/mfc-clone-watch.sh ~/hf-mf-<UID>-dump.bin  # hands-free batch: just swap cards
+```
+
+All steps, attacks, magic card types and known problems: [`docs/workflows.md`](docs/workflows.md).
+
 ## Repository layout
 
 ```
@@ -20,7 +66,7 @@ upstream on demand.
     └── proxmark3/                  # git subtree of RfidResearchGroup/proxmark3 (Iceman)
 ```
 
-Card dumps and recovered keys live under `dumps/` and are **gitignored** — they never
+Card dumps and recovered keys live under `dumps/` and are **gitignored**, so they never
 leave the machine.
 
 ### Why a subtree (not a submodule)
@@ -35,88 +81,19 @@ git subtree pull --prefix upstream/proxmark3 \
     https://github.com/RfidResearchGroup/proxmark3.git master --squash
 ```
 
-The subtree was added with:
-
-```sh
-git subtree add --prefix upstream/proxmark3 \
-    https://github.com/RfidResearchGroup/proxmark3.git master --squash
-```
-
 ## The Iceman fork
 
 We vendor the [**RfidResearchGroup/proxmark3**](https://github.com/RfidResearchGroup/proxmark3)
 fork (the "Iceman" fork). It is the de-facto standard firmware for Proxmark3
-devices — far more features, tag support, and attacks than the original
-[Proxmark/proxmark3](https://github.com/Proxmark/proxmark3) mainline. The device
-attached to this host already reports the `iceman` USB descriptor.
-
-## Building (macOS, Apple Silicon)
-
-Dependencies (Homebrew):
-
-```sh
-brew install readline coreutils pkgconf openssl@3 gd libusb
-brew install --cask gcc-arm-embedded   # ARM cross-compiler *with newlib* (firmware)
-```
-
-> ⚠️ Do **not** use homebrew-core's `arm-none-eabi-gcc` — it ships without newlib and
-> the firmware build fails on `fatal error: stdint.h`. The `gcc-arm-embedded` cask
-> (official ARM toolchain) includes newlib. See [`docs/workflows.md`](docs/workflows.md).
-
-Then build (or just run `scripts/build.sh`, which finds the toolchain automatically):
-
-```sh
-scripts/build.sh                       # PLATFORM=PM3GENERIC, SKIPQT=1
-```
-
-- `PLATFORM=PM3GENERIC` — correct target for a Proxmark3 Easy / generic clone.
-  (Default is `PM3RDV4`. Other values: `PM3ICOPYX`, `PM3ULTIMATE`.) Passed on the
-  command line to keep the subtree pristine for `git subtree pull`.
-- `SKIPQT=1` — skip the optional Qt GUI plot window; the CLI is all that's needed.
-
-The MCU flash size (256KB vs 512KB) is auto-detected at flash time.
-
-## Flashing
-
-Put the device in bootloader mode is usually automatic; if auto-detect fails, use the
-**button trick**: unplug, hold the button, plug in, release — two LEDs stay lit.
-
-```sh
-scripts/flash.sh          # flashes bootrom.elf + fullimage.elf, auto-detects the port
-```
-
-If the client and firmware come from different source versions the flasher stops with
-a mismatch warning; add `--force` only if you understand why.
-
-## Running the client
-
-```sh
-cd upstream/proxmark3
-./pm3                     # auto-detects the serial port
-# or explicitly:
-./client/proxmark3 /dev/tty.usbmodemiceman1
-```
-
-Handy first commands: `hw version`, `hw status`, `hw tune` (antenna health),
-`hf search`, `lf search`.
-
-## Dump & clone MIFARE Classic (quickstart)
-
-```sh
-scripts/mfc-dump.sh mycard                       # recover keys + dump -> dumps/mycard.dump
-scripts/mfc-clone.sh ~/hf-mf-<UID>-dump.bin      # write to a magic card + verify
-scripts/mfc-verify.sh ~/hf-mf-<UID>-dump.bin     # compare a card to a reference dump
-scripts/mfc-clone-watch.sh ~/hf-mf-<UID>-dump.bin  # hands-free batch: just swap cards
-```
-
-Full playbook (attack families, magic-card types, gotchas): [`docs/workflows.md`](docs/workflows.md).
+devices, with far more features, tag support and attacks than the original
+[Proxmark/proxmark3](https://github.com/Proxmark/proxmark3) mainline.
 
 ## Research notes
 
-- [`docs/workflows.md`](docs/workflows.md) — operational playbook + scripts reference
-- [`docs/device-notes.md`](docs/device-notes.md) — the connected device
-- [`docs/proxmark3-and-derivatives.md`](docs/proxmark3-and-derivatives.md) — hardware & firmware landscape
-- [`docs/mifare-tags.md`](docs/mifare-tags.md) — MIFARE tag families & PM3 workflows
+- [`docs/workflows.md`](docs/workflows.md): working steps and all scripts
+- [`docs/device-notes.md`](docs/device-notes.md): the device used here
+- [`docs/proxmark3-and-derivatives.md`](docs/proxmark3-and-derivatives.md): hardware and firmware variants
+- [`docs/mifare-tags.md`](docs/mifare-tags.md): MIFARE tag families and how to handle them
 
 ## License / attribution
 
